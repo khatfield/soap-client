@@ -70,6 +70,9 @@ class PartnerClient extends Client
                         } elseif(is_object($set)) {
                             if($set instanceof SObject) {
                                 $object->$k = $this->formatSObject($set);
+                            } elseif($set instanceof QueryResult) {
+                                // child relationship subquery
+                                $object->$k = $this->formatQueryResult($set);
                             } else {
                                 foreach($set as $sk => $sv) {
                                     $set->$sk = $this->maybeConvertValue($sv, $sk);
@@ -86,12 +89,38 @@ class PartnerClient extends Client
                 }
 
                 unset($object->any);
+            } elseif($value instanceof QueryResult) {
+                // child relationship subquery
+                $object->$key = $this->formatQueryResult($value);
+            } elseif($value instanceof SObject) {
+                $object->$key = $this->formatSObject($value);
             } else {
                 $object->$key = $this->maybeConvertValue($value, $key);
             }
         }
 
         return $object;
+    }
+
+    /**
+     * Format the records of a child relationship (subquery) result
+     */
+    private function formatQueryResult(QueryResult $result): QueryResult
+    {
+        $records = $result->getRecords() ?? [];
+        if(!is_array($records)) {
+            // a single child record may be returned unwrapped
+            $records = [$records];
+        }
+
+        foreach($records as &$record) {
+            if($record instanceof SObject) {
+                $record = $this->formatSObject($record);
+            }
+        }
+        unset($record);
+
+        return $result->setRecords($records);
     }
 
     private function convertAny($any)
